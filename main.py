@@ -21,6 +21,21 @@ from sources.file_source import extract_text_from_file
 from dotenv import load_dotenv
 load_dotenv()
 
+
+def _ensure_nltk_data() -> None:
+    """NLTK 3.9+ expects punkt_tab; sumy uses the English sentence tokenizer."""
+    import nltk
+
+    root = os.getenv("NLTK_DATA", "").strip()
+    kwargs: Dict[str, Any] = {"quiet": True}
+    if root:
+        kwargs["download_dir"] = root
+    for pkg in ("punkt", "punkt_tab", "stopwords"):
+        nltk.download(pkg, **kwargs)
+
+
+_ensure_nltk_data()
+
 app = FastAPI(title="NewsLens API", version="5.0.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 app.mount("/static", StaticFiles(directory="static"), name="static")

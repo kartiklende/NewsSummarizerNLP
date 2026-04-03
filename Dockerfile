@@ -4,10 +4,12 @@ WORKDIR /app
 
 ENV PYTHONUNBUFFERED=1
 ENV PYTHONDONTWRITEBYTECODE=1
+ENV NLTK_DATA=/app/nltk_data
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt \
-    && python -c "import nltk; nltk.download('punkt'); nltk.download('stopwords')"
+RUN mkdir -p /app/nltk_data \
+    && pip install --no-cache-dir -r requirements.txt \
+    && python -c "import nltk; d='/app/nltk_data'; nltk.download('punkt', download_dir=d); nltk.download('punkt_tab', download_dir=d); nltk.download('stopwords', download_dir=d)"
 
 COPY main.py summarizer.py ./
 COPY sources ./sources
