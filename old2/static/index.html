@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>NewsLens — NLP Summarizer</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:ital,wght@0,400;0,500;1,400&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,300&display=swap" rel="stylesheet"/>
+<style>
+:root{
+  --bg:#0a0a0f;--surface:#111118;--surface2:#17171f;--surface3:#1e1e28;
+  --border:#24242e;--border2:#2e2e3a;
+  --text:#e8e6f0;--muted:#6b6880;--dim:#3a3848;
+  --accent:#e05c3a;--accent2:#5b8af5;--accent3:#3acf8e;--accent4:#c77dff;--warn:#f5c842;
+  --fd:'Syne',sans-serif;--fm:'DM Mono',monospace;--fb:'DM Sans',sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:var(--fb);min-height:100vh;overflow-x:hidden}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-track{background:var(--surface)}
+::-webkit-scrollbar-thumb{background:var(--dim);border-radius:3px}
+
+/* ── Header ── */
+.header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 2rem;height:54px;background:var(--surface);
+  border-bottom:1px solid var(--border);position:sticky;top:0;z-index:200;gap:1rem;
+}
+.logo{display:flex;align-items:center;gap:9px;flex-shrink:0}
+.logo-mark{
+  width:28px;height:28px;background:var(--accent);
+  clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--fm);font-size:9px;color:#fff;
+}
+.logo-text{font-family:var(--fd);font-size:1.05rem;font-weight:800;letter-spacing:-.01em}
+.logo-text em{color:var(--accent);font-style:normal}
+.header-mid{flex:1;display:flex;align-items:center;justify-content:center}
+.header-right{display:flex;align-items:center;gap:.8rem;flex-shrink:0}
+
+/* Global compression */
+.gc{display:flex;align-items:center;gap:.5rem}
+.gc-label{font-family:var(--fm);font-size:.63rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.gc-sel{
+  background:var(--surface2);border:1px solid var(--border2);color:var(--text);
+  font-family:var(--fm);font-size:.78rem;padding:.3rem .55rem;
+  outline:none;cursor:pointer;border-radius:4px;transition:border-color .15s;
+}
+.gc-sel:focus{border-color:var(--accent)}
+
+.badge{font-family:var(--fm);font-size:.6rem;letter-spacing:.1em;text-transform:uppercase;padding:3px 8px;border:1px solid var(--border2);color:var(--muted);border-radius:3px}
+.badge.live{border-color:var(--accent3);color:var(--accent3);display:flex;align-items:center;gap:5px}
+.badge.live::before{content:'';width:6px;height:6px;background:var(--accent3);border-radius:50%;animation:pulse 1.8s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* ── Nav ── */
+.nav{display:flex;background:var(--surface);border-bottom:1px solid var(--border);padding:0 2rem;overflow-x:auto}
+.nav::-webkit-scrollbar{height:0}
+.nav-tab{
+  font-family:var(--fm);font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;
+  padding:.65rem 1.1rem;cursor:pointer;color:var(--muted);white-space:nowrap;
+  border-bottom:2px solid transparent;transition:all .15s;user-select:none;
+  display:flex;align-items:center;gap:6px;
+}
+.nav-tab:hover{color:var(--text)}
+.nav-tab.active{color:var(--text);border-bottom-color:var(--accent)}
+
+/* ── Pages ── */
+.page{display:none;min-height:calc(100vh - 109px)}
+.page.active{display:block}
+
+/* ── Toolbar ── */
+.toolbar{
+  background:var(--surface2);border-bottom:1px solid var(--border);
+  padding:.6rem 2rem;display:flex;gap:.7rem;align-items:center;flex-wrap:wrap;
+}
+.tl-group{display:flex;align-items:center;gap:.4rem}
+.tl-label{font-family:var(--fm);font-size:.63rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.tl-sel,.tl-inp{
+  background:var(--surface);border:1px solid var(--border2);color:var(--text);
+  font-family:var(--fm);font-size:.74rem;padding:.3rem .55rem;
+  outline:none;cursor:pointer;border-radius:4px;transition:border-color .15s;
+}
+.tl-sel:focus,.tl-inp:focus{border-color:var(--accent2)}
+.tl-inp[type=number]{width:56px;text-align:center}
+.tl-sep{width:1px;height:18px;background:var(--border);flex-shrink:0}
+.tl-spacer{flex:1}
+
+/* ── Buttons ── */
+.btn{
+  font-family:var(--fm);font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;
+  padding:.38rem 1rem;border:none;cursor:pointer;border-radius:4px;
+  display:inline-flex;align-items:center;gap:5px;transition:all .15s;white-space:nowrap;
+}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-primary:hover{background:#c44d2e;transform:translateY(-1px)}
+.btn-primary:active{transform:none}
+.btn-ghost{background:transparent;border:1px solid var(--border2);color:var(--muted)}
+.btn-ghost:hover{color:var(--text);border-color:var(--dim)}
+.btn-blue{background:var(--accent2);color:#fff}
+.btn-blue:hover{background:#3f70d9;transform:translateY(-1px)}
+.btn:disabled{opacity:.4;cursor:wait;transform:none!important}
+
+/* ── Grid ── */
+.grid-wrap{padding:1.4rem 2rem}
+.grid{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));
+  gap:1px;background:var(--border);border:1px solid var(--border);
+  border-radius:6px;overflow:hidden;
+}
+.grid-empty{
+  grid-column:1/-1;padding:4.5rem 2rem;text-align:center;
+  font-family:var(--fd);font-size:.95rem;color:var(--dim);background:var(--surface);
+}
+.grid-empty span{display:block;font-family:var(--fm);font-size:.65rem;color:var(--muted);margin-top:.4rem}
+
+/* ── News card ── */
+.card{
+  background:var(--surface);display:flex;flex-direction:column;
+  cursor:pointer;transition:background .15s;overflow:hidden;
+  position:relative;
+}
+.card:hover{background:var(--surface2)}
+.card-img{width:100%;height:130px;object-fit:cover;display:block;filter:saturate(.75);transition:filter .2s}
+.card:hover .card-img{filter:saturate(1)}
+.card-img-ph{
+  width:100%;height:130px;background:var(--surface2);
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--fm);font-size:.58rem;color:var(--dim);letter-spacing:.1em;
+  border-bottom:1px solid var(--border);
+  background-image:repeating-linear-gradient(135deg,transparent,transparent 8px,rgba(255,255,255,.012) 8px,rgba(255,255,255,.012) 9px);
+}
+.card-body{padding:.8rem .85rem;flex:1;display:flex;flex-direction:column;gap:.35rem}
+.card-meta{display:flex;justify-content:space-between;align-items:center}
+.card-source{font-family:var(--fm);font-size:.6rem;letter-spacing:.06em;color:var(--accent2);text-transform:uppercase}
+.card-date{font-family:var(--fm);font-size:.58rem;color:var(--muted)}
+.card-title{font-family:var(--fd);font-size:.88rem;font-weight:700;line-height:1.35;color:var(--text)}
+.card-desc{font-size:.78rem;color:var(--muted);line-height:1.5;flex:1;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.card-cta{
+  margin-top:.5rem;padding-top:.5rem;border-top:1px solid var(--border);
+  font-family:var(--fm);font-size:.62rem;letter-spacing:.05em;text-transform:uppercase;
+  color:var(--accent2);display:flex;align-items:center;gap:4px;
+}
+.card-cta svg{width:10px;height:10px}
+
+/* ── SPOTLIGHT MODAL ── */
+.modal-overlay{
+  display:none;position:fixed;inset:0;z-index:500;
+  background:rgba(0,0,0,.75);backdrop-filter:blur(4px);
+  animation:fadeIn .2s ease;
+}
+.modal-overlay.open{display:flex;align-items:flex-start;justify-content:center;padding:2rem 1rem;overflow-y:auto}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.modal{
+  background:var(--surface);border:1px solid var(--border2);border-radius:8px;
+  width:100%;max-width:820px;overflow:hidden;
+  animation:slideUp .22s ease;flex-shrink:0;
+}
+@keyframes slideUp{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+
+.modal-header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:.75rem 1.1rem;border-bottom:1px solid var(--border);background:var(--surface2);gap:.8rem;
+}
+.modal-source-date{font-family:var(--fm);font-size:.62rem;color:var(--muted);white-space:nowrap}
+.modal-close{
+  background:none;border:1px solid var(--border2);color:var(--muted);
+  font-family:var(--fm);font-size:.72rem;padding:.28rem .65rem;
+  cursor:pointer;border-radius:4px;transition:all .15s;white-space:nowrap;
+}
+.modal-close:hover{color:var(--text);border-color:var(--dim)}
+
+.modal-hero-img{width:100%;max-height:260px;object-fit:cover;display:block;filter:saturate(.8)}
+.modal-body{padding:1.4rem 1.5rem}
+.modal-title{font-family:var(--fd);font-size:1.45rem;font-weight:800;line-height:1.25;margin-bottom:.6rem;color:var(--text)}
+.modal-desc{font-size:.92rem;color:var(--muted);line-height:1.65;margin-bottom:1rem;padding-bottom:1rem;border-bottom:1px solid var(--border)}
+
+/* Article tabs inside modal */
+.modal-tabs{display:flex;gap:0;border-bottom:1px solid var(--border);margin-bottom:1rem}
+.modal-tab{
+  font-family:var(--fm);font-size:.68rem;letter-spacing:.06em;text-transform:uppercase;
+  padding:.55rem 1rem;cursor:pointer;color:var(--muted);
+  border-bottom:2px solid transparent;transition:all .15s;user-select:none;
+}
+.modal-tab:hover{color:var(--text)}
+.modal-tab.active{color:var(--text);border-bottom-color:var(--accent2)}
+
+.modal-panel{display:none}
+.modal-panel.active{display:block}
+
+/* Original article text */
+.article-text{
+  font-size:.9rem;line-height:1.82;color:#ccc;
+  max-height:380px;overflow-y:auto;padding-right:.5rem;
+}
+.article-text p{margin-bottom:.85rem}
+.article-loading{
+  padding:2rem;text-align:center;font-family:var(--fm);
+  font-size:.72rem;color:var(--muted);letter-spacing:.06em;
+}
+
+/* Summary panel */
+.sum-actions{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin-bottom:1rem}
+.sum-method-sel{
+  background:var(--surface2);border:1px solid var(--border2);color:var(--text);
+  font-family:var(--fm);font-size:.74rem;padding:.32rem .55rem;
+  outline:none;border-radius:4px;cursor:pointer;
+}
+.sum-output{display:none}
+.sum-output.visible{display:block;animation:fadeUp .2s ease}
+@keyframes fadeUp{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+.sum-text-block{
+  font-size:.9rem;line-height:1.78;color:var(--text);
+  border-left:2px solid var(--accent);padding-left:.85rem;margin-bottom:1.1rem;
+}
+
+/* ── Metrics ── */
+.metrics-wrap{display:flex;flex-direction:column;gap:.7rem}
+.m-sec-title{font-family:var(--fm);font-size:.57rem;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);padding-bottom:.3rem;border-bottom:1px solid var(--border);margin-bottom:.4rem}
+.m-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:.4rem}
+.m-card{background:var(--surface2);border:1px solid var(--border);border-radius:4px;padding:.45rem .55rem}
+.m-label{font-family:var(--fm);font-size:.53rem;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+.m-val{font-family:var(--fd);font-size:1rem;font-weight:700}
+.m-val.good{color:var(--accent3)}
+.m-val.mid{color:var(--warn)}
+.m-val.low{color:var(--accent)}
+.m-bar-wrap{height:3px;background:var(--border);border-radius:2px;margin-top:5px;overflow:hidden}
+.m-bar{height:100%;border-radius:2px;transition:width .7s cubic-bezier(.22,1,.36,1)}
+.rouge-row{display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem}
+.rouge-cell{background:var(--surface2);border:1px solid var(--border);border-radius:4px;padding:.4rem .5rem;text-align:center}
+.rouge-name{font-family:var(--fm);font-size:.53rem;color:var(--accent4);text-transform:uppercase;letter-spacing:.06em}
+.rouge-val{font-family:var(--fd);font-size:.95rem;font-weight:700;margin-top:1px}
+
+/* ── Input pages ── */
+.input-page{max-width:780px;margin:0 auto;padding:2rem}
+.ip-title{font-family:var(--fd);font-size:1.35rem;font-weight:800;margin-bottom:1.4rem}
+.ip-title em{color:var(--accent);font-style:normal}
+.field{margin-bottom:1rem}
+.field label{display:block;font-family:var(--fm);font-size:.63rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:.35rem}
+.field input,.field textarea,.field select{
+  width:100%;font-family:var(--fb);font-size:.88rem;
+  padding:.52rem .72rem;background:var(--surface);border:1px solid var(--border2);
+  color:var(--text);outline:none;border-radius:4px;resize:vertical;transition:border-color .15s;
+}
+.field input:focus,.field textarea:focus{border-color:var(--accent2)}
+.field-row{display:flex;gap:.7rem;flex-wrap:wrap}
+.field-row .field{flex:1;min-width:110px}
+.field-btn{flex:0!important;display:flex;flex-direction:column;justify-content:flex-end}
+.result-block{display:none;background:var(--surface);border:1px solid var(--border);border-radius:6px;overflow:hidden;margin-top:1.4rem}
+.result-block.visible{display:block;animation:fadeUp .22s ease}
+.result-hdr{padding:.7rem .95rem;background:var(--surface2);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:.5rem}
+.result-htitle{font-family:var(--fd);font-size:.92rem;font-weight:700}
+.result-hmeta{font-family:var(--fm);font-size:.6rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-top:2px}
+.result-bdy{padding:.95rem}
+.result-sumtext{font-size:.88rem;line-height:1.75;border-left:2px solid var(--accent);padding-left:.8rem;margin-bottom:1.1rem}
+.copy-btn{font-family:var(--fm);font-size:.6rem;padding:.28rem .65rem;background:transparent;border:1px solid var(--border2);color:var(--muted);cursor:pointer;border-radius:4px;transition:all .15s}
+.copy-btn:hover{color:var(--text);border-color:var(--dim)}
+
+/* ── Toast ── */
+.toast{
+  position:fixed;bottom:1.4rem;right:1.4rem;z-index:9999;
+  background:var(--surface2);border:1px solid var(--border2);border-left:3px solid var(--accent);
+  font-family:var(--fm);font-size:.72rem;color:var(--text);
+  padding:.5rem .9rem;border-radius:4px;pointer-events:none;animation:fadeUp .18s ease;
+}
+.toast.ok{border-left-color:var(--accent3)}
+.toast.err{border-left-color:var(--accent)}
+
+.spin{display:inline-block;width:9px;height:9px;border:1.5px solid var(--dim);border-top-color:var(--accent);border-radius:50%;animation:rot .55s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+
+@media(max-width:640px){
+  .header,.toolbar,.grid-wrap,.input-page{padding-left:1rem;padding-right:1rem}
+  .nav{padding:0 1rem}
+  .header-mid{display:none}
+  .modal-body{padding:1rem}
+  .modal-title{font-size:1.15rem}
+}
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<header class="header">
+  <div class="logo">
+    <div class="logo-mark">NL</div>
+    <div class="logo-text">News<em>Lens</em></div>
+  </div>
+  <div class="header-mid">
+    <div class="gc">
+      <span class="gc-label">Compression</span>
+      <select class="gc-sel" id="global-compression">
+        <option value="low">Low &mdash; ~20%</option>
+        <option value="medium" selected>Medium &mdash; ~40%</option>
+        <option value="high">High &mdash; ~60%</option>
+      </select>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="badge live" id="live-badge" style="display:none">Live</div>
+    <div class="badge">NLP &middot; Extractive</div>
+  </div>
+</header>
+
+<!-- Nav -->
+<nav class="nav">
+  <div class="nav-tab active" data-page="live">
+    <svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="8" r="3"/><path d="M8 1a7 7 0 100 14A7 7 0 008 1zm0 1.5a5.5 5.5 0 110 11 5.5 5.5 0 010-11z" opacity=".4"/></svg>
+    Live Headlines
+  </div>
+  <div class="nav-tab" data-page="url">
+    <svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor"><path d="M6.5 3.5a3 3 0 000 6h1a.5.5 0 000-1h-1a2 2 0 110-4h1a.5.5 0 000-1h-1zm3 0a.5.5 0 000 1h1a2 2 0 110 4h-1a.5.5 0 000 1h1a3 3 0 000-6h-1zm-4 3a.5.5 0 000 1h5a.5.5 0 000-1h-5z"/></svg>
+    From URL
+  </div>
+  <div class="nav-tab" data-page="text">
+    <svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor"><path d="M2 2h12v1H2V2zm0 3h8v1H2V5zm0 3h12v1H2V8zm0 3h6v1H2v-1z"/></svg>
+    Paste Text
+  </div>
+  <div class="nav-tab" data-page="file">
+    <svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor"><path d="M9 1H4a1 1 0 00-1 1v12a1 1 0 001 1h8a1 1 0 001-1V5L9 1zm0 1.5L12.5 5H9V2.5zM4 2h4v3a1 1 0 001 1h3v8H4V2z"/></svg>
+    Upload File
+  </div>
+</nav>
+
+<!-- ══════════════════════════ PAGE: LIVE ══════════════════════════ -->
+<div id="page-live" class="page active">
+  <div class="toolbar">
+    <div class="tl-group">
+      <span class="tl-label">Category</span>
+      <select class="tl-sel" id="cat">
+        <option value="general">General</option>
+        <option value="technology">Technology</option>
+        <option value="business">Business</option>
+        <option value="science">Science</option>
+        <option value="health">Health</option>
+        <option value="sports">Sports</option>
+        <option value="entertainment">Entertainment</option>
+      </select>
+    </div>
+    <div class="tl-sep"></div>
+    <div class="tl-group">
+      <span class="tl-label">Top-N</span>
+      <input class="tl-inp" type="number" id="topn" value="12" min="1" max="50"/>
+    </div>
+    <div class="tl-sep"></div>
+    <div class="tl-group">
+      <span class="tl-label">Method</span>
+      <select class="tl-sel" id="live-method">
+        <option value="lsa">LSA</option>
+        <option value="lexrank">LexRank</option>
+        <option value="luhn">Luhn</option>
+      </select>
+    </div>
+    <div class="tl-spacer"></div>
+    <button class="btn btn-primary" onclick="fetchHeadlines()">&#9654; Fetch Headlines</button>
+  </div>
+  <div class="grid-wrap">
+    <div class="grid" id="news-grid">
+      <div class="grid-empty">Press "Fetch Headlines" to load live news
+        <span>Click any article card to open it in spotlight view</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════ PAGE: URL ══════════════════════════ -->
+<div id="page-url" class="page">
+  <div class="input-page">
+    <div class="ip-title">Summarize from <em>URL</em></div>
+    <div class="field"><label>Article URL</label><input type="url" id="url-input" placeholder="https://example.com/news/article"/></div>
+    <div class="field-row">
+      <div class="field"><label>Method</label>
+        <select id="url-method"><option value="lsa">LSA</option><option value="lexrank">LexRank</option><option value="luhn">Luhn</option></select>
+      </div>
+      <div class="field field-btn"><button class="btn btn-primary" onclick="doUrl()">Summarize &#8594;</button></div>
+    </div>
+    <div class="result-block" id="url-result"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════ PAGE: TEXT ══════════════════════════ -->
+<div id="page-text" class="page">
+  <div class="input-page">
+    <div class="ip-title">Summarize <em>Pasted Text</em></div>
+    <div class="field"><label>Article Text</label><textarea id="text-input" rows="10" placeholder="Paste your news article here..."></textarea></div>
+    <div class="field-row">
+      <div class="field"><label>Method</label>
+        <select id="text-method"><option value="lsa">LSA</option><option value="lexrank">LexRank</option><option value="luhn">Luhn</option></select>
+      </div>
+      <div class="field field-btn"><button class="btn btn-primary" onclick="doText()">Summarize &#8594;</button></div>
+    </div>
+    <div class="result-block" id="text-result"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════ PAGE: FILE ══════════════════════════ -->
+<div id="page-file" class="page">
+  <div class="input-page">
+    <div class="ip-title">Summarize <em>Uploaded File</em></div>
+    <div class="field"><label>Upload .txt or .pdf</label><input type="file" id="file-input" accept=".txt,.pdf"/></div>
+    <div class="field-row">
+      <div class="field"><label>Method</label>
+        <select id="file-method"><option value="lsa">LSA</option><option value="lexrank">LexRank</option><option value="luhn">Luhn</option></select>
+      </div>
+      <div class="field field-btn"><button class="btn btn-primary" onclick="doFile()">Summarize &#8594;</button></div>
+    </div>
+    <div class="result-block" id="file-result"></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════ SPOTLIGHT MODAL ══════════════════════════ -->
+<div class="modal-overlay" id="modal-overlay" onclick="closeModalOnBg(event)">
+  <div class="modal" id="modal">
+
+    <div class="modal-header">
+      <span class="modal-source-date" id="modal-source-date"></span>
+      <div style="display:flex;gap:.5rem;align-items:center">
+        <a id="modal-ext-link" href="#" target="_blank" rel="noopener" class="btn btn-ghost" style="font-size:.65rem;padding:.28rem .7rem">
+          &#8599; Open Article
+        </a>
+        <button class="modal-close" onclick="closeModal()">&#10005; Close</button>
+      </div>
+    </div>
+
+    <div id="modal-hero-wrap"></div>
+
+    <div class="modal-body">
+      <div class="modal-title" id="modal-title"></div>
+      <div class="modal-desc" id="modal-desc"></div>
+
+      <!-- Tabs: Original Article | Summary & Metrics -->
+      <div class="modal-tabs">
+        <div class="modal-tab active" data-mtab="original">Original Article</div>
+        <div class="modal-tab" data-mtab="summary">Summary &amp; Metrics</div>
+      </div>
+
+      <!-- Original text panel -->
+      <div class="modal-panel active" id="mpanel-original">
+        <div id="article-text-wrap">
+          <div class="article-loading"><span class="spin"></span>&nbsp; Loading article...</div>
+        </div>
+      </div>
+
+      <!-- Summary panel -->
+      <div class="modal-panel" id="mpanel-summary">
+        <div class="sum-actions">
+          <select class="sum-method-sel" id="modal-method">
+            <option value="lsa">LSA</option>
+            <option value="lexrank">LexRank</option>
+            <option value="luhn">Luhn</option>
+          </select>
+          <button class="btn btn-blue" id="btn-summarize" onclick="doModalSummarize()">
+            &#9654; Generate Summary
+          </button>
+          <button class="copy-btn" id="copy-sum-btn" style="display:none" onclick="copyModalSummary()">Copy</button>
+        </div>
+        <div class="sum-output" id="sum-output">
+          <div class="sum-text-block" id="sum-text-block"></div>
+          <div id="sum-metrics-wrap"></div>
+        </div>
+      </div>
+
+    </div><!-- /modal-body -->
+  </div><!-- /modal -->
+</div><!-- /overlay -->
+
+<script>
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const getCompression = () => document.getElementById('global-compression').value;
+
+// ── Nav ──────────────────────────────────────────────────────────────────────
+document.querySelectorAll('.nav-tab').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('.nav-tab').forEach(x => x.classList.remove('active'));
+  document.querySelectorAll('.page').forEach(x => x.classList.remove('active'));
+  t.classList.add('active');
+  document.getElementById('page-' + t.dataset.page).classList.add('active');
+}));
+
+// ── Toast ────────────────────────────────────────────────────────────────────
+function toast(msg, type='') {
+  const el = document.createElement('div');
+  el.className = 'toast ' + type;
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}
+
+// ── API helpers ───────────────────────────────────────────────────────────────
+async function apiPost(path, body) {
+  const r = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  if (!r.ok) { const e = await r.json().catch(()=>({detail:r.statusText})); throw new Error(e.detail||'Failed'); }
+  return r.json();
+}
+async function apiGet(path) {
+  const r = await fetch(path);
+  if (!r.ok) { const e = await r.json().catch(()=>({detail:r.statusText})); throw new Error(e.detail||'Failed'); }
+  return r.json();
+}
+
+// ── Metrics ───────────────────────────────────────────────────────────────────
+function sc(v,lo,hi){ return v>=hi?'good':v>=lo?'mid':'low' }
+function mcard(label, val, unit, barPct, barColor, cls) {
+  return `<div class="m-card">
+    <div class="m-label">${label}</div>
+    <div class="m-val ${cls||''}">${val}${unit||''}</div>
+    ${barPct!=null?`<div class="m-bar-wrap"><div class="m-bar" style="width:${Math.min(barPct,100)}%;background:${barColor}"></div></div>`:''}
+  </div>`;
+}
+function renderMetrics(m) {
+  if (!m) return '';
+  const rc = (label,val) => {
+    const col = val>=.5?'var(--accent3)':val>=.3?'var(--warn)':'var(--accent)';
+    return `<div class="rouge-cell"><div class="rouge-name">${label}</div><div class="rouge-val" style="color:${col}">${(val*100).toFixed(1)}</div></div>`;
+  };
+  return `<div class="metrics-wrap">
+    <div>
+      <div class="m-sec-title">Compression &amp; Coverage</div>
+      <div class="m-row">
+        ${mcard('Compression',m.compression_percent,'%',100-m.compression_percent,'var(--accent3)',sc(m.compression_percent,20,45))}
+        ${mcard('Sent. Reduction',m.sentence_reduction,'%',m.sentence_reduction,'var(--accent2)',sc(m.sentence_reduction,40,70))}
+        ${mcard('Words: Original',m.word_count_original,'',null,'','')}
+        ${mcard('Words: Summary',m.word_count_summary,'',null,'','')}
+        ${mcard('Avg Sent Len',m.avg_sentence_length,'w',null,'','')}
+        ${mcard('Lexical Density',m.lexical_density,'%',m.lexical_density,'var(--accent4)',sc(m.lexical_density,30,55))}
+      </div>
+    </div>
+    <div>
+      <div class="m-sec-title">ROUGE Precision</div>
+      <div class="rouge-row">
+        ${rc('ROUGE-1',m.rouge_1_precision)}
+        ${rc('ROUGE-2',m.rouge_2_precision)}
+        ${rc('ROUGE-L',m.rouge_l_f1)}
+      </div>
+    </div>
+  </div>`;
+}
+
+// ── Full result block (URL/Text/File pages) ───────────────────────────────────
+function renderResult(boxId, data) {
+  const box = document.getElementById(boxId);
+  box.innerHTML = `
+    <div class="result-hdr">
+      <div>
+        ${data.title?`<div class="result-htitle">${esc(data.title)}</div>`:''}
+        <div class="result-hmeta">${data.method.toUpperCase()} &middot; ${data.compression} compression</div>
+      </div>
+      <button class="copy-btn" onclick="copyEl('${boxId}-sumtext')">Copy</button>
+    </div>
+    <div class="result-bdy">
+      <div class="result-sumtext" id="${boxId}-sumtext">${esc(data.summary)}</div>
+      ${renderMetrics(data.metrics)}
+    </div>`;
+  box.classList.add('visible');
+}
+function copyEl(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  navigator.clipboard.writeText(el.textContent).then(()=>toast('Copied!','ok'));
+}
+
+// ── Live headlines ────────────────────────────────────────────────────────────
+async function fetchHeadlines() {
+  const grid = document.getElementById('news-grid');
+  grid.innerHTML = `<div class="grid-empty"><span class="spin"></span> Fetching headlines...<span>Contacting NewsAPI</span></div>`;
+  document.getElementById('live-badge').style.display = 'none';
+  const params = new URLSearchParams({
+    category: document.getElementById('cat').value,
+    top_n: document.getElementById('topn').value,
+  });
+  try {
+    const data = await apiGet('/news/headlines?' + params);
+    if (!data.articles.length) {
+      grid.innerHTML = `<div class="grid-empty">No articles found<span>Try a different category</span></div>`;
+      return;
+    }
+    grid.innerHTML = '';
+    data.articles.forEach(art => grid.appendChild(buildCard(art)));
+    document.getElementById('live-badge').style.display = 'flex';
+    toast(`Loaded ${data.articles.length} articles`, 'ok');
+  } catch(e) {
+    grid.innerHTML = `<div class="grid-empty">Failed to load<span>${esc(e.message)}</span></div>`;
+    toast(e.message, 'err');
+  }
+}
+
+function buildCard(art) {
+  const div = document.createElement('div');
+  div.className = 'card';
+  div.onclick = () => openSpotlight(art.index);
+  const date = art.published_at ? new Date(art.published_at).toLocaleDateString('en-US',{month:'short',day:'numeric'}) : '';
+  div.innerHTML = `
+    ${art.image
+      ? `<img class="card-img" src="${esc(art.image)}" alt="" loading="lazy" onerror="this.outerHTML='<div class=card-img-ph>NO IMAGE</div>'">`
+      : `<div class="card-img-ph">NO IMAGE</div>`}
+    <div class="card-body">
+      <div class="card-meta">
+        <span class="card-source">${esc(art.source)}</span>
+        <span class="card-date">${date}</span>
+      </div>
+      <div class="card-title">${esc(art.title)}</div>
+      <div class="card-desc">${esc(art.description||'')}</div>
+      <div class="card-cta">
+        <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 3a5 5 0 100 10A5 5 0 008 3zm-1 2.5L11 8l-4 2.5V5.5z"/></svg>
+        Click to read &amp; summarize
+      </div>
+    </div>`;
+  return div;
+}
+
+// ── Spotlight modal ───────────────────────────────────────────────────────────
+let _currentArticleIndex = null;
+let _currentArticleText  = '';
+
+async function openSpotlight(index) {
+  _currentArticleIndex = index;
+  _currentArticleText = '';
+
+  // Reset modal state
+  document.getElementById('sum-output').classList.remove('visible');
+  document.getElementById('sum-text-block').textContent = '';
+  document.getElementById('sum-metrics-wrap').innerHTML = '';
+  document.getElementById('copy-sum-btn').style.display = 'none';
+  document.getElementById('btn-summarize').disabled = false;
+  document.getElementById('btn-summarize').innerHTML = '&#9654; Generate Summary';
+  document.getElementById('article-text-wrap').innerHTML = '<div class="article-loading"><span class="spin"></span>&nbsp; Loading article...</div>';
+
+  // Switch to original tab
+  switchModalTab('original');
+
+  // Show overlay
+  document.getElementById('modal-overlay').classList.add('open');
+  document.body.style.overflow = 'hidden';
+
+  // Load article detail
+  try {
+    const art = await apiGet(`/news/article/${index}`);
+    _currentArticleText = art.full_text;
+
+    // Hero image
+    const heroWrap = document.getElementById('modal-hero-wrap');
+    heroWrap.innerHTML = art.image
+      ? `<img class="modal-hero-img" src="${esc(art.image)}" alt="" onerror="this.remove()">`
+      : '';
+
+    document.getElementById('modal-title').textContent = art.title;
+    document.getElementById('modal-desc').textContent  = art.description || '';
+    document.getElementById('modal-ext-link').href = art.url;
+
+    const srcDate = [art.source, art.published_at ? new Date(art.published_at).toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'}) : '']
+      .filter(Boolean).join(' &middot; ');
+    document.getElementById('modal-source-date').innerHTML = srcDate;
+
+    // Render full text
+    if (art.full_text && art.full_text.trim()) {
+      const paras = art.full_text.split(/\n+/).filter(p => p.trim().length > 0);
+      document.getElementById('article-text-wrap').innerHTML =
+        `<div class="article-text">${paras.map(p => `<p>${esc(p)}</p>`).join('')}</div>`;
+    } else {
+      document.getElementById('article-text-wrap').innerHTML =
+        `<div class="article-loading" style="color:var(--muted)">Full text not available.<br>Use "Open Article" to read on the original site.</div>`;
+    }
+  } catch(e) {
+    document.getElementById('article-text-wrap').innerHTML =
+      `<div class="article-loading" style="color:var(--accent)">Could not load article: ${esc(e.message)}</div>`;
+    toast(e.message, 'err');
+  }
+}
+
+function switchModalTab(tab) {
+  document.querySelectorAll('.modal-tab').forEach(t => t.classList.toggle('active', t.dataset.mtab === tab));
+  document.querySelectorAll('.modal-panel').forEach(p => p.classList.toggle('active', p.id === 'mpanel-' + tab));
+}
+document.querySelectorAll('.modal-tab').forEach(t => t.addEventListener('click', () => switchModalTab(t.dataset.mtab)));
+
+async function doModalSummarize() {
+  if (_currentArticleIndex === null) return;
+  const btn = document.getElementById('btn-summarize');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spin"></span> Summarizing...';
+  const method = document.getElementById('modal-method').value;
+  const compression = getCompression();
+  try {
+    const data = await apiPost(`/news/summarize/${_currentArticleIndex}`, {compression, method});
+    document.getElementById('sum-text-block').textContent = data.summary;
+    document.getElementById('sum-metrics-wrap').innerHTML = renderMetrics(data.metrics);
+    document.getElementById('sum-output').classList.add('visible');
+    document.getElementById('copy-sum-btn').style.display = 'inline-flex';
+    btn.innerHTML = '&#8635; Re-summarize';
+    btn.disabled = false;
+  } catch(e) {
+    toast(e.message, 'err');
+    btn.disabled = false;
+    btn.innerHTML = '&#9654; Generate Summary';
+  }
+}
+
+function copyModalSummary() {
+  const text = document.getElementById('sum-text-block').textContent;
+  navigator.clipboard.writeText(text).then(() => toast('Copied!', 'ok'));
+}
+
+function closeModal() {
+  document.getElementById('modal-overlay').classList.remove('open');
+  document.body.style.overflow = '';
+  _currentArticleIndex = null;
+}
+function closeModalOnBg(e) {
+  if (e.target === document.getElementById('modal-overlay')) closeModal();
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+// ── URL / Text / File ─────────────────────────────────────────────────────────
+async function doUrl() {
+  const url = document.getElementById('url-input').value.trim();
+  if (!url) return toast('Enter a URL', 'err');
+  try {
+    const data = await apiPost('/summarize/url', {url, compression:getCompression(), method:document.getElementById('url-method').value});
+    renderResult('url-result', data);
+  } catch(e) { toast(e.message,'err'); }
+}
+async function doText() {
+  const text = document.getElementById('text-input').value.trim();
+  if (text.length < 80) return toast('Text too short (min ~80 chars)', 'err');
+  try {
+    const data = await apiPost('/summarize/text', {text, compression:getCompression(), method:document.getElementById('text-method').value});
+    renderResult('text-result', data);
+  } catch(e) { toast(e.message,'err'); }
+}
+async function doFile() {
+  const fi = document.getElementById('file-input');
+  if (!fi.files.length) return toast('Select a file', 'err');
+  const form = new FormData();
+  form.append('file', fi.files[0]);
+  const c = getCompression(), m = document.getElementById('file-method').value;
+  try {
+    const r = await fetch(`/summarize/file?compression=${c}&method=${m}`, {method:'POST', body:form});
+    if (!r.ok) throw new Error((await r.json()).detail);
+    renderResult('file-result', await r.json());
+  } catch(e) { toast(e.message,'err'); }
+}
+</script>
+</body>
+</html>
